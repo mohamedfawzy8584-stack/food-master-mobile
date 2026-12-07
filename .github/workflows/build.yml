@@ -56,11 +56,22 @@ jobs:
           head -20 android/app/build.gradle.kts
 
       - name: Signing key
+        env:
+          SIGNING_KEY_B64: ${{ secrets.SIGNING_KEY_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          base64 -d signing/foodmaster-release.jks.b64 > android/app/foodmaster-release.jks
-          cp signing/key.properties android/key.properties
+          printf '%s' "$SIGNING_KEY_B64" | base64 -d > android/app/foodmaster-release.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=foodmaster-release.jks\n' "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
           python3 tool/patch_android_signing.py
           grep -n "signingConfig" android/app/build.gradle.kts
+          FP=$(keytool -list -v -keystore android/app/foodmaster-release.jks -storepass "$KEYSTORE_PASSWORD" | sed -n 's/.*SHA256: //p' | head -1)
+          echo "signing certificate: $FP"
+          if [ "$FP" != "1B:A3:60:6A:D2:D9:1D:3F:9F:85:6E:1B:25:91:A1:3F:01:06:E5:FC:98:89:93:8A:7F:A5:96:92:DD:4E:EC:4A" ]; then
+            echo "ERROR: the signing key in repository secrets is not the expected key"
+            exit 1
+          fi
 
       - name: Dependencies
         run: flutter pub get
@@ -94,15 +105,17 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.2
-          name: FOOD MASTER ERP - Mobile v1.0.2
+          tag_name: v1.0.3
+          name: FOOD MASTER ERP - Mobile v1.0.3
           body: |
-            نسخة أندرويد أوفلاين من FOOD MASTER ERP - الإصدار 1.0.2
+            نسخة أندرويد أوفلاين من FOOD MASTER ERP - الإصدار 1.0.3
 
             جديد في هذا الإصدار:
             - استعادة النسخة الاحتياطية من ملف (مع أخذ نسخة أمان قبل الاستبدال).
             - قراءة الباركود بالكاميرا في فاتورة البيع والشراء وفي شاشة البحث عن صنف.
-            - توقيع كل النسخ بمفتاح ثابت، فأي تحديث جاي هيثبت فوق اللي قبله من غير ما تفقد بيانات.
+            - توقيع التطبيق بمفتاح خاص محفوظ خارج الكود، فالنسخ الجاية هتثبت فوق بعضها.
+
+            تنبيه: لو عندك نسخة أقدم متثبتة على التليفون، امسحها الأول وثبّت دي. من هنا ورايح التحديثات هتثبت فوق بعضها من غير مسح.
 
             حمّل ملف APK من الأسفل وثبّته على التليفون (اسمح بالتثبيت من مصادر غير معروفة).
           files: build/app/outputs/flutter-apk/app-release.apk
