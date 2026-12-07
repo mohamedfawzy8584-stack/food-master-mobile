@@ -4,6 +4,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/repo.dart';
 import '../main.dart';
+import 'scanner.dart';
 import 'inventory.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -22,7 +23,26 @@ class _ProductsPageState extends State<ProductsPage> {
   Widget build(BuildContext context) {
     final repo = AppScope.repoOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('الأصناف')),
+      appBar: AppBar(
+        title: const Text('الأصناف'),
+        actions: [
+          IconButton(
+            tooltip: 'قراءة باركود بالكاميرا',
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            onPressed: () async {
+              final code = await scanBarcode(context);
+              if (code == null || !mounted) return;
+              final p = await repo.productByBarcode(code);
+              if (!mounted) return;
+              if (p == null) {
+                toast(context, 'الباركود $code غير مسجل في الأصناف', error: true);
+                return;
+              }
+              pushPage(context, ProductEditPage(product: p));
+            },
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: C.gold,
         foregroundColor: C.navy,

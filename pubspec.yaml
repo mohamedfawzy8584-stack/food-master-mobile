@@ -1,7 +1,7 @@
 name: food_master_mobile
 description: FOOD MASTER ERP - offline Android edition
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.14.0
@@ -19,6 +19,8 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.2
   share_plus: ^10.1.2
+  file_selector: ^1.1.0
+  mobile_scanner: ^7.5.0
 
 dev_dependencies:
   flutter_test:

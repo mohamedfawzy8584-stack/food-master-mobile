@@ -7,6 +7,7 @@ import '../core/repo.dart';
 import '../core/repo_docs.dart';
 import '../core/repo_stock.dart';
 import '../main.dart';
+import 'scanner.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -47,7 +48,10 @@ class _DocumentsHubPageState extends State<DocumentsHubPage> {
         foregroundColor: C.navy,
         onPressed: () => openDocumentEditor(context, _type),
         icon: const Icon(Icons.add_rounded),
-        label: Text('${_type.label} جديدة', style: const TextStyle(fontWeight: FontWeight.w700)),
+        label: Text(
+          '${_type.label} جديدة',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
       body: Column(
         children: [
@@ -134,7 +138,12 @@ class _DocumentListBodyState extends State<DocumentListBody> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             children: [
-              for (final s in [null, DocStatus.draft, DocStatus.posted, DocStatus.cancelled])
+              for (final s in [
+                null,
+                DocStatus.draft,
+                DocStatus.posted,
+                DocStatus.cancelled,
+              ])
                 Padding(
                   padding: const EdgeInsets.only(left: 6),
                   child: ChoiceChip(
@@ -177,7 +186,11 @@ class _DocumentListBodyState extends State<DocumentListBody> {
                 itemBuilder: (context, i) {
                   final doc = list[i];
                   return AppCard(
-                    onTap: () => openDocumentEditor(context, doc.type, documentId: doc.id),
+                    onTap: () => openDocumentEditor(
+                      context,
+                      doc.type,
+                      documentId: doc.id,
+                    ),
                     child: Row(
                       children: [
                         Container(
@@ -187,7 +200,11 @@ class _DocumentListBodyState extends State<DocumentListBody> {
                             color: C.goldSoft,
                             borderRadius: BorderRadius.circular(9),
                           ),
-                          child: Icon(_iconFor(doc.type), size: 19, color: C.navy),
+                          child: Icon(
+                            _iconFor(doc.type),
+                            size: 19,
+                            color: C.navy,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -196,9 +213,13 @@ class _DocumentListBodyState extends State<DocumentListBody> {
                             children: [
                               Row(
                                 children: [
-                                  Text(doc.docNo,
-                                      style: const TextStyle(
-                                          fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                  Text(
+                                    doc.docNo,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                   const SizedBox(width: 6),
                                   StatusChip(doc.status),
                                 ],
@@ -220,8 +241,13 @@ class _DocumentListBodyState extends State<DocumentListBody> {
                           children: [
                             Text(moneyText(doc.grandTotal), style: kMoneyStyle),
                             if (doc.itemCount > 0)
-                              Text('${doc.itemCount} بند',
-                                  style: const TextStyle(fontSize: 10.5, color: C.muted)),
+                              Text(
+                                '${doc.itemCount} بند',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: C.muted,
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -237,14 +263,14 @@ class _DocumentListBodyState extends State<DocumentListBody> {
   }
 
   IconData _iconFor(DocType t) => switch (t) {
-        DocType.salesInvoice => Icons.point_of_sale_rounded,
-        DocType.purchaseInvoice => Icons.shopping_bag_outlined,
-        DocType.salesReturn => Icons.assignment_return_outlined,
-        DocType.purchaseReturn => Icons.assignment_return_rounded,
-        DocType.transfer => Icons.swap_horiz_rounded,
-        DocType.adjustment => Icons.tune_rounded,
-        DocType.quotation => Icons.request_quote_outlined,
-      };
+    DocType.salesInvoice => Icons.point_of_sale_rounded,
+    DocType.purchaseInvoice => Icons.shopping_bag_outlined,
+    DocType.salesReturn => Icons.assignment_return_outlined,
+    DocType.purchaseReturn => Icons.assignment_return_rounded,
+    DocType.transfer => Icons.swap_horiz_rounded,
+    DocType.adjustment => Icons.tune_rounded,
+    DocType.quotation => Icons.request_quote_outlined,
+  };
 }
 
 class DocumentEditorPage extends StatefulWidget {
@@ -328,7 +354,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   int get _subtotal => RepoDocuments.subtotalOf(_items);
   int get _lineDiscounts => RepoDocuments.discountOf(_items);
   int get _tax => RepoDocuments.taxOf(_items);
-  int get _grand => _subtotal - _lineDiscounts - _docDiscount + _tax + _additionalCosts;
+  int get _grand =>
+      _subtotal - _lineDiscounts - _docDiscount + _tax + _additionalCosts;
 
   Future<void> _save({required bool post}) async {
     if (_saving) return;
@@ -373,6 +400,49 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     }
   }
 
+  /// Reads a barcode with the camera and opens the item sheet for that product.
+  Future<void> _scanItem() async {
+    final code = await scanBarcode(context);
+    if (code == null || !mounted) return;
+    await _openScannedProduct(code);
+  }
+
+  Future<void> _openScannedProduct(String code) async {
+    final repo = AppScope.repoOf(context);
+    final product = await repo.productByBarcode(code);
+    if (!mounted) return;
+    if (product == null) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('باركود غير مسجل'),
+          content: Text(
+            'الباركود $code غير مربوط بأي صنف.\n'
+            'أضفه في شاشة الأصناف أول مرة، وبعد كده القراءة هتلاقيه على طول.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('تمام'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final item = await showModalBottomSheet<DocumentItem>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.bg,
+      builder: (_) => _ItemSheet(
+        type: _type,
+        warehouseId: _warehouseId,
+        initialProduct: product,
+      ),
+    );
+    if (item != null && mounted) setState(() => _items.add(item));
+  }
+
   Future<void> _addItem() async {
     final item = await showModalBottomSheet<DocumentItem>(
       context: context,
@@ -387,8 +457,18 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_doc == null ? '${_type.label} جديدة' : '${_type.label} ${_doc!.docNo}'),
+        title: Text(
+          _doc == null
+              ? '${_type.label} جديدة'
+              : '${_type.label} ${_doc!.docNo}',
+        ),
         actions: [
+          if (!_readOnly)
+            IconButton(
+              tooltip: 'قراءة باركود بالكاميرا',
+              icon: const Icon(Icons.qr_code_scanner_rounded),
+              onPressed: _scanItem,
+            ),
           if (_doc != null)
             IconButton(
               tooltip: 'مشاركة PDF',
@@ -431,7 +511,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                       const SizedBox(height: 8),
                       if (_type.partyType != null)
                         PickerTile(
-                          label: _type.partyType == 'customer' ? 'العميل' : 'المورد',
+                          label: _type.partyType == 'customer'
+                              ? 'العميل'
+                              : 'المورد',
                           value: _partyName.isEmpty ? 'اختر' : _partyName,
                           onTap: _readOnly ? null : _pickParty,
                         ),
@@ -445,7 +527,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                         const SizedBox(height: 8),
                         PickerTile(
                           label: 'إلى مخزن',
-                          value: _toWarehouseName.isEmpty ? 'اختر' : _toWarehouseName,
+                          value: _toWarehouseName.isEmpty
+                              ? 'اختر'
+                              : _toWarehouseName,
                           onTap: _readOnly ? null : () => _pickWarehouse(true),
                         ),
                       ],
@@ -466,7 +550,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                         TextField(
                           controller: _supplierInvoiceNo,
                           enabled: !_readOnly,
-                          decoration: const InputDecoration(labelText: 'رقم فاتورة المورد (اختياري)'),
+                          decoration: const InputDecoration(
+                            labelText: 'رقم فاتورة المورد (اختياري)',
+                          ),
                         ),
                       ],
                     ],
@@ -500,7 +586,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                     ),
                   )
                 else
-                  ..._items.asMap().entries.map((e) => _itemCard(e.key, e.value)),
+                  ..._items.asMap().entries.map(
+                    (e) => _itemCard(e.key, e.value),
+                  ),
                 const SizedBox(height: 12),
                 AppCard(
                   child: Column(
@@ -513,17 +601,24 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           children: [
                             const SizedBox(
                               width: 100,
-                              child: Text('خصم الفاتورة',
-                                  style: TextStyle(fontSize: 13, color: C.muted)),
+                              child: Text(
+                                'خصم الفاتورة',
+                                style: TextStyle(fontSize: 13, color: C.muted),
+                              ),
                             ),
                             Expanded(
                               child: TextField(
                                 controller: _discount,
                                 enabled: !_readOnly,
                                 keyboardType:
-                                    const TextInputType.numberWithOptions(decimal: true),
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
                                 onChanged: (_) => setState(() {}),
-                                decoration: const InputDecoration(isDense: true, hintText: '0.00'),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  hintText: '0.00',
+                                ),
                               ),
                             ),
                           ],
@@ -536,17 +631,27 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                             children: [
                               const SizedBox(
                                 width: 100,
-                                child: Text('مصروفات إضافية',
-                                    style: TextStyle(fontSize: 13, color: C.muted)),
+                                child: Text(
+                                  'مصروفات إضافية',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: C.muted,
+                                  ),
+                                ),
                               ),
                               Expanded(
                                 child: TextField(
                                   controller: _additional,
                                   enabled: !_readOnly,
                                   keyboardType:
-                                      const TextInputType.numberWithOptions(decimal: true),
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
                                   onChanged: (_) => setState(() {}),
-                                  decoration: const InputDecoration(isDense: true, hintText: '0.00'),
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    hintText: '0.00',
+                                  ),
                                 ),
                               ),
                             ],
@@ -554,7 +659,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                         ),
                       MoneyRow('الضريبة', moneyText(_tax)),
                       const Divider(height: 16),
-                      MoneyRow('الإجمالي', moneyText(_grand), bold: true, color: C.navy),
+                      MoneyRow(
+                        'الإجمالي',
+                        moneyText(_grand),
+                        bold: true,
+                        color: C.navy,
+                      ),
                       if (_type.allowsPayment && !_readOnly)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -562,23 +672,38 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                             children: [
                               const SizedBox(
                                 width: 100,
-                                child:
-                                    Text('المدفوع', style: TextStyle(fontSize: 13, color: C.muted)),
+                                child: Text(
+                                  'المدفوع',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: C.muted,
+                                  ),
+                                ),
                               ),
                               Expanded(
                                 child: TextField(
                                   controller: _paid,
                                   keyboardType:
-                                      const TextInputType.numberWithOptions(decimal: true),
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
                                   onChanged: (_) => setState(() {}),
-                                  decoration: const InputDecoration(isDense: true, hintText: '0.00'),
+                                  decoration: const InputDecoration(
+                                    isDense: true,
+                                    hintText: '0.00',
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       if (_doc != null && _doc!.status == DocStatus.posted)
-                        MoneyRow('المتبقي', moneyText(_doc!.remaining), bold: true, color: C.orange),
+                        MoneyRow(
+                          'المتبقي',
+                          moneyText(_doc!.remaining),
+                          bold: true,
+                          color: C.orange,
+                        ),
                     ],
                   ),
                 ),
@@ -628,8 +753,15 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                       flex: 2,
                       child: FilledButton.icon(
                         onPressed: _saving ? null : () => _save(post: true),
-                        icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                        label: Text(_type.isAdjustment || _type.isTransfer ? 'ترحيل' : 'ترحيل الفاتورة'),
+                        icon: const Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _type.isAdjustment || _type.isTransfer
+                              ? 'ترحيل'
+                              : 'ترحيل الفاتورة',
+                        ),
                       ),
                     ),
                   ],
@@ -652,8 +784,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(item.productName,
-                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                      Text(
+                        item.productName,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         '${fmtQty(item.qty)} ${item.unitName} × ${fmtMoney(item.unitPrice)}'
@@ -666,7 +803,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                 Text(moneyText(item.lineTotal), style: kMoneyStyle),
                 if (!_readOnly)
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18, color: C.red),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: C.red,
+                    ),
                     onPressed: () => setState(() => _items.removeAt(index)),
                   ),
               ],
@@ -734,7 +875,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               padding: EdgeInsets.all(12),
               child: Text('طريقة الدفع', style: kTitleStyle),
             ),
-            for (final e in const {'cash': 'نقدي', 'credit': 'آجل', 'bank': 'تحويل بنكي'}.entries)
+            for (final e in const {
+              'cash': 'نقدي',
+              'credit': 'آجل',
+              'bank': 'تحويل بنكي',
+            }.entries)
               ListTile(
                 title: Text(e.value),
                 onTap: () => Navigator.pop(c, e.key),
@@ -810,11 +955,19 @@ Future<T?> _showPicker<T>(
                     itemCount: items.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (c, i) => ListTile(
-                      title: Text(label(items[i]), style: const TextStyle(fontSize: 14)),
+                      title: Text(
+                        label(items[i]),
+                        style: const TextStyle(fontSize: 14),
+                      ),
                       subtitle: subtitle == null
                           ? null
-                          : Text(subtitle(items[i]),
-                              style: const TextStyle(fontSize: 11.5, color: C.muted)),
+                          : Text(
+                              subtitle(items[i]),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: C.muted,
+                              ),
+                            ),
                       onTap: () => Navigator.pop(c, items[i]),
                     ),
                   ),
@@ -828,7 +981,8 @@ Future<T?> _showPicker<T>(
 class _ItemSheet extends StatefulWidget {
   final DocType type;
   final int? warehouseId;
-  const _ItemSheet({required this.type, this.warehouseId});
+  final Product? initialProduct;
+  const _ItemSheet({required this.type, this.warehouseId, this.initialProduct});
 
   @override
   State<_ItemSheet> createState() => _ItemSheetState();
@@ -846,6 +1000,56 @@ class _ItemSheetState extends State<_ItemSheet> {
   final _lot = TextEditingController();
   List<Lot> _lots = const [];
   int? _lotId;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.initialProduct;
+    if (p != null) {
+      _product = p;
+      _price.text =
+          ((widget.type.isStockIn ? p.purchasePrice : p.retailPrice) / 100)
+              .toStringAsFixed(2);
+      _tax.text = p.defaultTaxRate.toStringAsFixed(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _applyProduct(p, refetchUnits: true);
+      });
+    }
+  }
+
+  Future<void> _applyProduct(Product p, {bool refetchUnits = false}) async {
+    final repo = AppScope.repoOf(context);
+    final units = refetchUnits || _units.isEmpty
+        ? await repo.productUnits(p.id!)
+        : _units;
+    final lots = p.trackExpiry ? await repo.lots(productId: p.id!) : <Lot>[];
+    if (!mounted) return;
+    setState(() {
+      _product = p;
+      _units = units;
+      _unit = units.isEmpty ? null : units.first;
+      _price.text =
+          ((widget.type.isStockIn ? p.purchasePrice : p.retailPrice) / 100)
+              .toStringAsFixed(2);
+      _tax.text = p.defaultTaxRate.toStringAsFixed(0);
+      _lots = lots;
+      _lotId = lots.isEmpty ? null : lots.first.id;
+      if (lots.isNotEmpty) _lot.text = lots.first.lotNumber;
+    });
+  }
+
+  Future<void> _scanIntoSheet() async {
+    final code = await scanBarcode(context);
+    if (code == null || !mounted) return;
+    final repo = AppScope.repoOf(context);
+    final p = await repo.productByBarcode(code);
+    if (!mounted) return;
+    if (p == null) {
+      toast(context, 'الباركود $code غير مسجل في الأصناف', error: true);
+      return;
+    }
+    await _applyProduct(p);
+  }
 
   Future<void> _pickProduct() async {
     final repo = AppScope.repoOf(context);
@@ -865,8 +1069,9 @@ class _ItemSheetState extends State<_ItemSheet> {
       _product = p;
       _units = units;
       _unit = units.isEmpty ? null : units.first;
-      _price.text = ((widget.type.isStockIn ? p.purchasePrice : p.retailPrice) / 100)
-          .toStringAsFixed(2);
+      _price.text =
+          ((widget.type.isStockIn ? p.purchasePrice : p.retailPrice) / 100)
+              .toStringAsFixed(2);
       _tax.text = p.defaultTaxRate.toStringAsFixed(0);
       _lots = lots;
       _lotId = lots.isEmpty ? null : lots.first.id;
@@ -884,31 +1089,49 @@ class _ItemSheetState extends State<_ItemSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.type.isAdjustment ? 'بند جرد' : 'بند جديد', style: kTitleStyle),
+            Text(
+              widget.type.isAdjustment ? 'بند جرد' : 'بند جديد',
+              style: kTitleStyle,
+            ),
             const SizedBox(height: 10),
-            SearchField(
-              controller: _search,
-              hint: 'ابحث بالاسم أو الكود أو الباركود',
-              onChanged: (_) async {
-                final repo = AppScope.repoOf(context);
-                final code = _search.text.trim();
-                if (code.length >= 4) {
-                  final p = await repo.productByBarcode(code);
-                  if (p != null) {
-                    final units = await repo.productUnits(p.id!);
-                    setState(() {
-                      _product = p;
-                      _units = units;
-                      _unit = units.isEmpty ? null : units.first;
-                      _price.text =
-                          ((widget.type.isStockIn ? p.purchasePrice : p.retailPrice) / 100)
-                              .toStringAsFixed(2);
-                      _tax.text = p.defaultTaxRate.toStringAsFixed(0);
-                    });
-                  }
-                }
-                setState(() {});
-              },
+            Row(
+              children: [
+                Expanded(
+                  child: SearchField(
+                    controller: _search,
+                    hint: 'ابحث بالاسم أو الكود أو الباركود',
+                    onChanged: (_) async {
+                      final repo = AppScope.repoOf(context);
+                      final code = _search.text.trim();
+                      if (code.length >= 4) {
+                        final p = await repo.productByBarcode(code);
+                        if (p != null) {
+                          final units = await repo.productUnits(p.id!);
+                          setState(() {
+                            _product = p;
+                            _units = units;
+                            _unit = units.isEmpty ? null : units.first;
+                            _price.text =
+                                ((widget.type.isStockIn
+                                            ? p.purchasePrice
+                                            : p.retailPrice) /
+                                        100)
+                                    .toStringAsFixed(2);
+                            _tax.text = p.defaultTaxRate.toStringAsFixed(0);
+                          });
+                        }
+                      }
+                      setState(() {});
+                    },
+                  ),
+                ),
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  tooltip: 'قراءة باركود بالكاميرا',
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  onPressed: _scanIntoSheet,
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             PickerTile(
@@ -920,7 +1143,9 @@ class _ItemSheetState extends State<_ItemSheet> {
               const SizedBox(height: 8),
               PickerTile(
                 label: 'الوحدة',
-                value: _unit == null ? 'قطعة' : '${_unit!.unitName} (×${fmtQty(_unit!.factorToBase)})',
+                value: _unit == null
+                    ? 'قطعة'
+                    : '${_unit!.unitName} (×${fmtQty(_unit!.factorToBase)})',
                 onTap: () async {
                   final u = await _showPicker<ProductUnit>(
                     context,
@@ -938,7 +1163,9 @@ class _ItemSheetState extends State<_ItemSheet> {
                   Expanded(
                     child: QtyField(
                       controller: _qty,
-                      label: widget.type.isAdjustment ? 'الكمية الفعلية' : 'الكمية',
+                      label: widget.type.isAdjustment
+                          ? 'الكمية الفعلية'
+                          : 'الكمية',
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -950,9 +1177,16 @@ class _ItemSheetState extends State<_ItemSheet> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: AmountField(controller: _discount, label: 'خصم البند')),
+                  Expanded(
+                    child: AmountField(
+                      controller: _discount,
+                      label: 'خصم البند',
+                    ),
+                  ),
                   const SizedBox(width: 8),
-                  Expanded(child: AmountField(controller: _tax, label: 'ضريبة %')),
+                  Expanded(
+                    child: AmountField(controller: _tax, label: 'ضريبة %'),
+                  ),
                 ],
               ),
               if (_product!.trackExpiry) ...[
@@ -966,8 +1200,9 @@ class _ItemSheetState extends State<_ItemSheet> {
                       title: 'التشغيلة',
                       items: _lots,
                       label: (e) => e.lotNumber,
-                      subtitle: (e) =>
-                          e.expiryDate == null ? '' : 'تنتهي ${fmtDate(e.expiryDate!)}',
+                      subtitle: (e) => e.expiryDate == null
+                          ? ''
+                          : 'تنتهي ${fmtDate(e.expiryDate!)}',
                     );
                     if (l != null) {
                       setState(() {
@@ -994,16 +1229,23 @@ class _ItemSheetState extends State<_ItemSheet> {
                   : () async {
                       final qty = parseQty(_qty.text);
                       if (qty <= 0) {
-                        toast(context, 'الكمية يجب أن تكون أكبر من صفر', error: true);
+                        toast(
+                          context,
+                          'الكمية يجب أن تكون أكبر من صفر',
+                          error: true,
+                        );
                         return;
                       }
                       var lotId = _lotId;
-                      if (_product!.trackExpiry && _lot.text.trim().isNotEmpty) {
+                      if (_product!.trackExpiry &&
+                          _lot.text.trim().isNotEmpty) {
                         final repo = AppScope.repoOf(context);
-                        lotId = await repo.createLot(Lot(
-                          productId: _product!.id!,
-                          lotNumber: _lot.text.trim(),
-                        ));
+                        lotId = await repo.createLot(
+                          Lot(
+                            productId: _product!.id!,
+                            lotNumber: _lot.text.trim(),
+                          ),
+                        );
                       }
                       final item = DocumentItem(
                         productId: _product!.id!,
@@ -1047,24 +1289,34 @@ class _QuickPartyPageState extends State<_QuickPartyPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.type == 'customer' ? 'عميل جديد' : 'مورد جديد')),
+      appBar: AppBar(
+        title: Text(widget.type == 'customer' ? 'عميل جديد' : 'مورد جديد'),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           children: [
-            TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم *')),
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'الاسم *'),
+            ),
             const SizedBox(height: 10),
-            TextField(controller: _phone, decoration: const InputDecoration(labelText: 'الهاتف')),
+            TextField(
+              controller: _phone,
+              decoration: const InputDecoration(labelText: 'الهاتف'),
+            ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () async {
                 final repo = AppScope.repoOf(context);
                 try {
-                  await repo.saveParty(Party(
-                    type: widget.type,
-                    name: _name.text,
-                    phone: _phone.text,
-                  ));
+                  await repo.saveParty(
+                    Party(
+                      type: widget.type,
+                      name: _name.text,
+                      phone: _phone.text,
+                    ),
+                  );
                   if (!context.mounted) return;
                   Navigator.pop(context);
                 } on ValidationException catch (e) {

@@ -11,9 +11,11 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:sqflite/sqflite.dart' show Database;
 
 import '../main.dart';
 import '../ui/widgets.dart';
+import 'db.dart';
 import 'format.dart';
 import 'models.dart';
 import 'repo.dart';
@@ -350,14 +352,62 @@ Future<void> shareBackup(BuildContext context, String path) async {
   await Share.shareXFiles([XFile(path)], subject: 'نسخة احتياطية FOOD MASTER');
 }
 
-Future<void> restoreDatabase(Repo repo, String sourcePath) async {
+/// Replaces the live database with the file at [sourcePath].
+///
+/// [safetyBackupPath] must be a copy of the current data taken just before the
+/// call. It is used to roll back when the chosen file turns out to be unusable,
+/// so a wrong pick can never destroy the user's data.
+Future<void> restoreDatabase(
+  Repo repo,
+  String sourcePath, {
+  required String safetyBackupPath,
+}) async {
   final dbPath = repo.db.path;
-  await repo.db.close();
   final source = File(sourcePath);
-  if (!source.existsSync()) throw const ValidationException('ملف النسخة غير موجود');
+  if (!source.existsSync()) {
+    throw const ValidationException('ملف النسخة غير موجود');
+  }
+  if (await _sqliteHeader(source) != 'SQLite format 3\u0000') {
+    throw const ValidationException('الملف المختار ليس نسخة احتياطية صالحة');
+  }
+  await repo.db.close();
   await source.copy(dbPath);
-  for (final suffix in ['-wal', '-shm']) {
+  for (final suffix in <String>['-wal', '-shm']) {
     final f = File('$dbPath$suffix');
     if (f.existsSync()) f.deleteSync();
+  }
+
+  var usable = false;
+  Database? check;
+  try {
+    check = await Db.openFile(dbPath);
+    final rows = await check.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name IN ('settings','products','documents','warehouses')",
+    );
+    usable = rows.length == 4;
+  } catch (_) {
+    usable = false;
+  } finally {
+    try {
+      await check?.close();
+    } catch (_) {}
+  }
+
+  if (!usable) {
+    await File(safetyBackupPath).copy(dbPath);
+    throw const ValidationException(
+      'النسخة المختارة غير صالحة، تم الرجوع لبياناتك السابقة',
+    );
+  }
+}
+
+Future<String> _sqliteHeader(File file) async {
+  final raf = await file.open();
+  try {
+    final bytes = await raf.read(16);
+    return String.fromCharCodes(bytes);
+  } finally {
+    await raf.close();
   }
 }

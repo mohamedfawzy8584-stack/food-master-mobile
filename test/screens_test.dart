@@ -17,6 +17,8 @@ import 'package:food_master_mobile/ui/documents.dart';
 import 'package:food_master_mobile/ui/inventory.dart';
 import 'package:food_master_mobile/ui/master.dart';
 import 'package:food_master_mobile/ui/reports.dart';
+import 'package:food_master_mobile/ui/scanner.dart';
+import 'package:food_master_mobile/ui/settings.dart';
 import 'package:food_master_mobile/ui/theme.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -207,6 +209,7 @@ void main() {
     String name,
     Widget page, {
     Size size = const Size(393, 852),
+    double scrollBy = 0,
   }) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
@@ -220,6 +223,13 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
       await tester.pump(const Duration(milliseconds: 50));
+    }
+    if (scrollBy != 0) {
+      await tester.drag(find.byType(ListView).first, Offset(0, -scrollBy));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
     }
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/$name.png'));
   }
@@ -258,5 +268,31 @@ void main() {
 
   testWidgets('09 more', (tester) async {
     await shoot(tester, '09_more', const MorePage());
+  });
+
+  testWidgets('10 settings restore', (tester) async {
+    await shoot(tester, '10_settings', const SettingsPage(), scrollBy: 620);
+  });
+
+  testWidgets('11 scanner opened from the invoice', (tester) async {
+    BarcodeScannerPage.debugPreviewOverride = const ColoredBox(color: Colors.black);
+    addTearDown(() => BarcodeScannerPage.debugPreviewOverride = null);
+    await tester.runAsync(() async {
+      final repo = await seedDemo();
+      final settings = await repo.settings();
+      await tester.pumpWidget(
+        harness(repo, settings, const DocumentEditorPage(type: DocType.salesInvoice)),
+      );
+    });
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.byTooltip('قراءة باركود بالكاميرا').first);
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/11_scanner.png'));
   });
 }

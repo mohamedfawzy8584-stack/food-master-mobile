@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_master_mobile/core/export.dart';
 import 'package:food_master_mobile/core/db.dart';
 import 'package:food_master_mobile/core/format.dart';
 import 'package:food_master_mobile/core/models.dart';
@@ -7,6 +10,7 @@ import 'package:food_master_mobile/core/repo_cash.dart';
 import 'package:food_master_mobile/core/repo_docs.dart';
 import 'package:food_master_mobile/core/repo_reports.dart';
 import 'package:food_master_mobile/core/repo_stock.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<Repo> _freshRepo() async {
@@ -390,5 +394,69 @@ void main() {
     expect(parseMoney('١٢٣'), 0); // arabic-indic digits are not parsed silently
     expect(fmtQty(12), '12');
     expect(fmtQty(12.5), '12.5');
+  });
+
+  test('backup restore swaps the database file and rejects a junk file', () async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final dir = await Directory.systemTemp.createTemp('fm_restore');
+    final dbPath = p.join(dir.path, 'food_master.db');
+
+    final db1 = await Db.openFile(dbPath);
+    await _makeProduct(Repo(db1), code: 'OLD', name: 'منتج قديم');
+    await db1.close();
+
+    final safety = p.join(dir.path, 'safety.db');
+    await File(dbPath).copy(safety);
+
+    final db2 = await Db.openFile(dbPath);
+    final repo2 = Repo(db2);
+    await _makeProduct(repo2, code: 'NEW', name: 'منتج جديد');
+    expect((await repo2.products()).map((e) => e.code), contains('NEW'));
+    await db2.close();
+
+    final db3 = await Db.openFile(dbPath);
+    await restoreDatabase(Repo(db3), safety, safetyBackupPath: safety);
+
+    final db4 = await Db.openFile(dbPath);
+    final codes = (await Repo(db4).products()).map((e) => e.code).toList();
+    expect(codes, contains('OLD'));
+    expect(codes, isNot(contains('NEW')));
+    await db4.close();
+
+    final junk = p.join(dir.path, 'junk.db');
+    await File(junk).writeAsString('not a database at all');
+    final db5 = await Db.openFile(dbPath);
+    await expectLater(
+      () => restoreDatabase(Repo(db5), junk, safetyBackupPath: safety),
+      throwsA(isA<ValidationException>()),
+    );
+    await db5.close();
+  });
+
+  test('barcode lookup resolves a scanned code to the right product', () async {
+    final repo = await _freshRepo();
+    final units = await repo.units();
+    final piece = units.firstWhere((u) => u.name == 'قطعة');
+    final id = await repo.saveProduct(Product(
+      code: 'BC1',
+      name: 'شيبسي كبير',
+      barcode: '6221031001',
+      baseUnitId: piece.id,
+      purchasePrice: 1000,
+      retailPrice: 1500,
+      wholesalePrice: 1400,
+    ));
+
+    final found = await repo.productByBarcode('6221031001');
+    expect(found?.id, id);
+    expect(found?.name, 'شيبسي كبير');
+
+    // Codes are matched against the product code too, so an old label still works.
+    final byCode = await repo.productByBarcode('BC1');
+    expect(byCode?.id, id);
+
+    // An unknown code must come back empty so the screen can say so clearly.
+    expect(await repo.productByBarcode('0000000000000'), isNull);
   });
 }
