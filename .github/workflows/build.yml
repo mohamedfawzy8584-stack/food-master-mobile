@@ -55,6 +55,13 @@ jobs:
           printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> android/build.gradle.kts
           head -20 android/app/build.gradle.kts
 
+      - name: Signing key
+        run: |
+          base64 -d signing/foodmaster-release.jks.b64 > android/app/foodmaster-release.jks
+          cp signing/key.properties android/key.properties
+          python3 tool/patch_android_signing.py
+          grep -n "signingConfig" android/app/build.gradle.kts
+
       - name: Dependencies
         run: flutter pub get
 
@@ -87,14 +94,15 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.1
-          name: FOOD MASTER ERP - Mobile v1.0.1
+          tag_name: v1.0.2
+          name: FOOD MASTER ERP - Mobile v1.0.2
           body: |
-            نسخة أندرويد أوفلاين من FOOD MASTER ERP - الإصدار 1.0.1
+            نسخة أندرويد أوفلاين من FOOD MASTER ERP - الإصدار 1.0.2
 
             جديد في هذا الإصدار:
             - استعادة النسخة الاحتياطية من ملف (مع أخذ نسخة أمان قبل الاستبدال).
             - قراءة الباركود بالكاميرا في فاتورة البيع والشراء وفي شاشة البحث عن صنف.
+            - توقيع كل النسخ بمفتاح ثابت، فأي تحديث جاي هيثبت فوق اللي قبله من غير ما تفقد بيانات.
 
             حمّل ملف APK من الأسفل وثبّته على التليفون (اسمح بالتثبيت من مصادر غير معروفة).
           files: build/app/outputs/flutter-apk/app-release.apk
