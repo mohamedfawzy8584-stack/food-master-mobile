@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../core/export.dart';
@@ -188,10 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: () => toast(
-                    context,
-                    'الاستعادة من ملف خارجي تحتاج تحديد الملف من مدير الملفات، وسيتم تفعيلها في تحديث قادم.',
-                  ),
+                  onPressed: () => _restoreFromFile(context),
                   icon: const Icon(Icons.restore_rounded, size: 18),
                   label: const Text('استعادة من ملف'),
                 ),
@@ -209,5 +209,60 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ),
     );
+  }
+
+  Future<void> _restoreFromFile(BuildContext context) async {
+    final scope = AppScope.of(context);
+    XFile? picked;
+    try {
+      picked = await openFile(
+        acceptedTypeGroups: <XTypeGroup>[
+          const XTypeGroup(
+            label: 'قاعدة بيانات FOOD MASTER',
+            extensions: <String>['db', 'sqlite', 'sqlite3', 'bak'],
+          ),
+          const XTypeGroup(label: 'كل الملفات'),
+        ],
+      );
+    } catch (e) {
+      if (context.mounted) toast(context, 'تعذر فتح مدير الملفات: $e', error: true);
+      return;
+    }
+    if (picked == null || !context.mounted) return;
+    final path = picked.path;
+    if (!File(path).existsSync()) {
+      toast(context, 'الملف المختار غير موجود', error: true);
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الاستعادة'),
+        content: const Text(
+          'سيتم استبدال كل البيانات الحالية بمحتوى الملف المختار.\n'
+          'هيتم أخذ نسخة أمان من البيانات الحالية قبل الاستبدال.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('استعادة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final safety = await backupDatabase(scope.repo, scope.settings);
+      await restoreDatabase(scope.repo, path, safetyBackupPath: safety);
+      if (!context.mounted) return;
+      toast(context, 'تم استعادة النسخة الاحتياطية');
+      await AppScope.reloadApp(context);
+    } catch (e) {
+      if (context.mounted) toast(context, 'فشل الاستعادة: $e', error: true);
+    }
   }
 }
