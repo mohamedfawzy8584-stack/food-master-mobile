@@ -20,6 +20,7 @@ dependencies:
   printing: ^5.13.2
   share_plus: ^10.1.2
   file_selector: ^1.1.0
+  mobile_scanner: ^7.5.0
 
 dev_dependencies:
   flutter_test:
