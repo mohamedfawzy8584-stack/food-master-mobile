@@ -433,4 +433,30 @@ void main() {
     );
     await db5.close();
   });
+
+  test('barcode lookup resolves a scanned code to the right product', () async {
+    final repo = await _freshRepo();
+    final units = await repo.units();
+    final piece = units.firstWhere((u) => u.name == 'قطعة');
+    final id = await repo.saveProduct(Product(
+      code: 'BC1',
+      name: 'شيبسي كبير',
+      barcode: '6221031001',
+      baseUnitId: piece.id,
+      purchasePrice: 1000,
+      retailPrice: 1500,
+      wholesalePrice: 1400,
+    ));
+
+    final found = await repo.productByBarcode('6221031001');
+    expect(found?.id, id);
+    expect(found?.name, 'شيبسي كبير');
+
+    // Codes are matched against the product code too, so an old label still works.
+    final byCode = await repo.productByBarcode('BC1');
+    expect(byCode?.id, id);
+
+    // An unknown code must come back empty so the screen can say so clearly.
+    expect(await repo.productByBarcode('0000000000000'), isNull);
+  });
 }
