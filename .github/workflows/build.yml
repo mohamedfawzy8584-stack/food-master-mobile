@@ -45,6 +45,8 @@ jobs:
           rm -rf android
           cp -r /tmp/scaffold/android ./android
           sed -i 's/android:label="food_master_mobile"/android:label="FOOD MASTER"/' android/app/src/main/AndroidManifest.xml
+          sed -i '0,/<application/s//<uses-permission android:name="android.permission.CAMERA"\/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"\/>\n\n    <application/' android/app/src/main/AndroidManifest.xml
+          grep -n "CAMERA" android/app/src/main/AndroidManifest.xml || true
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
           sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle || true
           grep -n compileSdk android/app/build.gradle.kts || true
