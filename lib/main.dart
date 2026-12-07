@@ -19,7 +19,46 @@ Future<void> main() async {
   final db = await Db.openApp();
   final repo = Repo(db);
   final settings = await repo.settings();
-  runApp(FoodMasterApp(repo: repo, settings: settings));
+  runApp(AppRoot(repo: repo, settings: settings));
+}
+
+/// Root of the app. Holds the live database handle so that restoring a backup
+/// can swap in a freshly opened database and rebuild every screen.
+class AppRoot extends StatefulWidget {
+  final Repo repo;
+  final AppSettings settings;
+
+  const AppRoot({super.key, required this.repo, required this.settings});
+
+  @override
+  State<AppRoot> createState() => _AppRootState();
+}
+
+class _AppRootState extends State<AppRoot> {
+  late Repo _repo = widget.repo;
+  late AppSettings _settings = widget.settings;
+  Key _key = UniqueKey();
+
+  /// Reopens the database file and rebuilds the whole app from scratch.
+  Future<void> _reload() async {
+    final db = await Db.openApp();
+    final repo = Repo(db);
+    final settings = await repo.settings();
+    if (!mounted) return;
+    setState(() {
+      _repo = repo;
+      _settings = settings;
+      _key = UniqueKey();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FoodMasterApp(
+    key: _key,
+    repo: _repo,
+    settings: _settings,
+    reload: _reload,
+  );
 }
 
 /// Makes the repository and company settings available to every screen and
@@ -27,6 +66,7 @@ Future<void> main() async {
 class AppScope extends InheritedNotifier<ValueNotifier<int>> {
   final Repo repo;
   final AppSettings settings;
+  final Future<void> Function()? reload;
 
   const AppScope({
     super.key,
@@ -34,6 +74,7 @@ class AppScope extends InheritedNotifier<ValueNotifier<int>> {
     required this.settings,
     required ValueNotifier<int> refresh,
     required super.child,
+    this.reload,
   }) : super(notifier: refresh);
 
   static AppScope of(BuildContext context) {
@@ -44,14 +85,25 @@ class AppScope extends InheritedNotifier<ValueNotifier<int>> {
 
   static Repo repoOf(BuildContext context) => of(context).repo;
 
+  /// Rebuilds the app after the database file was replaced (restore).
+  static Future<void> reloadApp(BuildContext context) async {
+    await of(context).reload?.call();
+  }
+
   void refresh() => notifier!.value++;
 }
 
 class FoodMasterApp extends StatefulWidget {
   final Repo repo;
   final AppSettings settings;
+  final Future<void> Function()? reload;
 
-  const FoodMasterApp({super.key, required this.repo, required this.settings});
+  const FoodMasterApp({
+    super.key,
+    required this.repo,
+    required this.settings,
+    this.reload,
+  });
 
   @override
   State<FoodMasterApp> createState() => _FoodMasterAppState();
@@ -66,6 +118,7 @@ class _FoodMasterAppState extends State<FoodMasterApp> {
       repo: widget.repo,
       settings: widget.settings,
       refresh: _refresh,
+      reload: widget.reload,
       child: MaterialApp(
         title: 'FOOD MASTER ERP',
         debugShowCheckedModeBanner: false,
