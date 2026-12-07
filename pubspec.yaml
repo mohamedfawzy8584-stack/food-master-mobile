@@ -19,7 +19,6 @@ dependencies:
   pdf: ^3.11.1
   printing: ^5.13.2
   share_plus: ^10.1.2
-  file_picker: ^8.1.6
 
 dev_dependencies:
   flutter_test:
