@@ -87,9 +87,14 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: FOOD MASTER ERP - Mobile v1.0.0
+          tag_name: v1.0.1
+          name: FOOD MASTER ERP - Mobile v1.0.1
           body: |
-            نسخة أندرويد أوفلاين من FOOD MASTER ERP.
+            نسخة أندرويد أوفلاين من FOOD MASTER ERP - الإصدار 1.0.1
+
+            جديد في هذا الإصدار:
+            - استعادة النسخة الاحتياطية من ملف (مع أخذ نسخة أمان قبل الاستبدال).
+            - قراءة الباركود بالكاميرا في فاتورة البيع والشراء وفي شاشة البحث عن صنف.
+
             حمّل ملف APK من الأسفل وثبّته على التليفون (اسمح بالتثبيت من مصادر غير معروفة).
           files: build/app/outputs/flutter-apk/app-release.apk
