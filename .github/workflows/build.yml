@@ -1,0 +1,81 @@
+name: build-apk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+
+      - name: Arabic fonts
+        run: |
+          mkdir -p assets/fonts
+          for f in Tajawal-Regular Tajawal-Medium Tajawal-Bold; do
+            curl -sSL -o "assets/fonts/$f.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/$f.ttf"
+          done
+          ls -l assets/fonts
+
+      - name: Android scaffold
+        run: |
+          flutter create --platforms=android --org com.foodmaster --project-name food_master_mobile /tmp/scaffold
+          rm -rf android
+          cp -r /tmp/scaffold/android ./android
+          sed -i 's/android:label="food_master_mobile"/android:label="FOOD MASTER"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Logic tests
+        run: flutter test test/core_test.dart
+
+      - name: Screenshot tests
+        run: FLUTTER_ROOT="$FLUTTER_ROOT" flutter test test/screens_test.dart --update-goldens || true
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: food-master-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: test/shots/*.png
+          if-no-files-found: ignore
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: FOOD MASTER ERP - Mobile v1.0.0
+          body: |
+            نسخة أندرويد أوفلاين من FOOD MASTER ERP.
+            حمّل ملف APK من الأسفل وثبّته على التليفون (اسمح بالتثبيت من مصادر غير معروفة).
+          files: build/app/outputs/flutter-apk/app-release.apk
