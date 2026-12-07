@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:food_master_mobile/core/export.dart';
 import 'package:food_master_mobile/core/db.dart';
 import 'package:food_master_mobile/core/format.dart';
 import 'package:food_master_mobile/core/models.dart';
@@ -7,6 +10,7 @@ import 'package:food_master_mobile/core/repo_cash.dart';
 import 'package:food_master_mobile/core/repo_docs.dart';
 import 'package:food_master_mobile/core/repo_reports.dart';
 import 'package:food_master_mobile/core/repo_stock.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<Repo> _freshRepo() async {
@@ -390,5 +394,43 @@ void main() {
     expect(parseMoney('١٢٣'), 0); // arabic-indic digits are not parsed silently
     expect(fmtQty(12), '12');
     expect(fmtQty(12.5), '12.5');
+  });
+
+  test('backup restore swaps the database file and rejects a junk file', () async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    final dir = await Directory.systemTemp.createTemp('fm_restore');
+    final dbPath = p.join(dir.path, 'food_master.db');
+
+    final db1 = await Db.openFile(dbPath);
+    await _makeProduct(Repo(db1), code: 'OLD', name: 'منتج قديم');
+    await db1.close();
+
+    final safety = p.join(dir.path, 'safety.db');
+    await File(dbPath).copy(safety);
+
+    final db2 = await Db.openFile(dbPath);
+    final repo2 = Repo(db2);
+    await _makeProduct(repo2, code: 'NEW', name: 'منتج جديد');
+    expect((await repo2.products()).map((e) => e.code), contains('NEW'));
+    await db2.close();
+
+    final db3 = await Db.openFile(dbPath);
+    await restoreDatabase(Repo(db3), safety, safetyBackupPath: safety);
+
+    final db4 = await Db.openFile(dbPath);
+    final codes = (await Repo(db4).products()).map((e) => e.code).toList();
+    expect(codes, contains('OLD'));
+    expect(codes, isNot(contains('NEW')));
+    await db4.close();
+
+    final junk = p.join(dir.path, 'junk.db');
+    await File(junk).writeAsString('not a database at all');
+    final db5 = await Db.openFile(dbPath);
+    await expectLater(
+      () => restoreDatabase(Repo(db5), junk, safetyBackupPath: safety),
+      throwsA(isA<ValidationException>()),
+    );
+    await db5.close();
   });
 }
